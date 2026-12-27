@@ -15,7 +15,7 @@ export class EmailService{
      * create table  contain otp
      * i
     */
-    async sendPasswordResetEmail(email: string, token: string){
+    async sendPasswordResetEmail(email: string, token: string): Promise<any> {
         const result = await this.mailerService.sendMail({
             to: email,
             subject: 'Reset Your Password',

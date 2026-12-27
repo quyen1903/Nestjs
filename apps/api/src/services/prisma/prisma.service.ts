@@ -13,7 +13,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
             max: 20,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 20000,
-            acquireTimeoutMillis: 60000,
         });
         const adapter = new PrismaPg(pool);
 
