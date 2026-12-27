@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { Strategy, VerifyCallback } from 'passport-google-oauth20';
+import { Strategy } from 'passport-google-oauth20';
 import { ConfigService } from '@nestjs/config';
 import { UserAuthService } from '../user-auth.service';
 import { AccountProfile, Sex, UserBehavior, UserSocialProvider } from 'prisma/generated/prisma';
@@ -18,7 +18,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
         });
     }
 
-    async validate(accessToken, refreshToken, profile, done) {
+    async validate(_accessToken: string, _refreshToken: string, profile: any) {
     const { id: providerId, name, emails, photos } = profile;
 
     const social = {
@@ -44,12 +44,12 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
 
     const result = await this.userAuthService.findOrCreateGoogleUser(social, userProfile);
 
-    // ✅ Return to bind into req.user
-    return done(null, {
+    // Nest passes the returned value on as req.user
+    return {
         user: result.user,
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
-    });
+    };
     }
 
 }

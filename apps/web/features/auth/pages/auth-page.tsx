@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 
+import { apiConfig } from "@/api/config";
 import { MarketingNavbar } from "@/components/layout/marketing-navbar";
 import { ErrorState } from "@/components/state/error-state";
 import { Button } from "@/components/ui/button";
@@ -21,10 +22,16 @@ import {
 import { loginSchema, registerSchema, type LoginValues, type RegisterValues } from "@/features/auth/schemas/auth.schema";
 import { useAuth } from "@/hooks/use-auth";
 
+const googleErrors: Record<string, string> = {
+  google_email_exists: "This email already has an account. Please login with your password.",
+  google_failed: "Google login failed. Please try again."
+};
+
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") ?? "/dashboard";
+  const googleError = googleErrors[params.get("error") ?? ""];
   const { signIn, signUp } = useAuth();
   const isRegister = mode === "register";
   const schema = isRegister ? registerSchema : loginSchema;
@@ -50,6 +57,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             <CardTitle>{isRegister ? "Create account" : "Login"}</CardTitle>
           </CardHeader>
           <CardContent>
+            {googleError ? <ErrorState description={googleError} /> : null}
             <form
               className="space-y-4"
               onSubmit={form.handleSubmit(async (values) => {
@@ -107,6 +115,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               <Button className="w-full" type="submit" disabled={form.formState.isSubmitting}>
                 {isRegister ? "Create account" : "Login"}
               </Button>
+              {role === "user" && apiConfig.mode === "live" ? (
+                <Button asChild className="w-full" variant="outline">
+                  <a href={`${apiConfig.baseUrl}/auth/google`}>Continue with Google</a>
+                </Button>
+              ) : null}
               <p className="text-center text-sm text-muted-foreground">
                 {isRegister ? "Already have an account?" : "Need an account?"}{" "}
                 <Link className="font-medium text-primary" href={isRegister ? "/login" : "/register"}>

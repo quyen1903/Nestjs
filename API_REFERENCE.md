@@ -70,38 +70,24 @@ Errors:
 
 ### Refresh Token
 ```
-POST /auth/refresh-token
-Content-Type: application/json
+POST /auth/refresh                      any role
+POST /auth/user/handlerRefreshToken     user only
+POST /auth/shop/handlerRefreshToken     shop only
 
-Request Body:
-{
-  "refreshToken": "eyJh..."
-}
-
-Response (200):
-{
-  "code": 200,
-  "message": "Token refreshed",
-  "data": {
-    "accessToken": "eyJh...",
-    "expiresIn": 900
-  }
-}
+Send the refresh token as the HttpOnly refresh_token cookie (browsers) or the
+x-rtoken-id header (API clients). It is single-use; the response contains a new pair:
+accessToken (1h), refreshToken (6h), role, account { id, email, name }
 
 Errors:
-- 401: Invalid or expired refresh token
+- 401: Missing, invalid, or expired refresh token
+- 403: Token reuse detected; every session of the account is revoked
 ```
 
 ### Logout
 ```
-POST /auth/logout
+POST /auth/{user|shop}/logout           current device
+POST /auth/{user|shop}/logout-all       every device
 Authorization: Bearer {accessToken}
-
-Response (200):
-{
-  "code": 200,
-  "message": "Logged out successfully"
-}
 ```
 
 ### Forgot Password

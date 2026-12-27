@@ -35,3 +35,12 @@ export const {
     MAIL_PASSWORD,
     MAIL_FROM,
 } = process.env;
+
+export const frontendUrl = () => (process.env.FRONTEND_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+
+/** Browsers reject "*" for credentialed requests, so origins are always explicit. */
+export const allowedOrigins = () =>
+    (process.env.ALLOWED_ORIGINS ?? frontendUrl())
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);

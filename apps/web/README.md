@@ -14,9 +14,10 @@ synthetic demo data from `api/mock-data.ts`.
 
 Authentication is the exception: mock sessions are used only in explicit mock
 mode. Live login and registration fail closed when the API rejects a request,
-and dashboard routes require an in-memory `SHOP` or `ADMIN` session. A full
-page reload ends that frontend session until the backend exposes a secure,
-HTTP-only cookie session flow.
+and dashboard routes require an in-memory `SHOP` or `ADMIN` session. The access
+token is never persisted: after a reload the session is restored through
+`POST /auth/refresh`, which reads an HttpOnly, SameSite=Strict refresh cookie.
+Web and API must therefore be served from the same site.
 
 ## API Boundary
 

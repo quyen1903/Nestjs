@@ -2,7 +2,6 @@ import {
     Injectable, 
     BadRequestException, 
     UnauthorizedException, 
-    ForbiddenException,
     InternalServerErrorException,
     ConflictException,
     Logger
@@ -13,7 +12,7 @@ import { ProducerService } from 'src/services/kafka/services/producer.service';
 import { JwtService } from '@nestjs/jwt';
 import { LoginManualDTO } from '../dto/loginManual.dto';
 import { AuthService } from '../auth.service';
-import { AccountType, KeyToken, Prisma } from 'prisma/generated/prisma';
+import { AccountType } from 'prisma/generated/prisma';
 import { getInfoData } from 'src/shared/utils';
 import { RegisterShopDTO } from './dto/register.dto';
 
@@ -27,134 +26,6 @@ export class ShopAuthService extends AuthService {
     ) {
         super(prismaService, jwtService, producerService);
     }
-
-    protected override createTokenPair(accountId: string, deviceId: string, email: string, privateKey: string) {
-        const payload = {
-            accountId,
-            deviceId,
-            email,
-            role: 'SHOP',
-            permissions: ['order:read', 'order:write']
-        };
-
-        const accessToken = this.jwtService.sign(payload, {
-            privateKey,
-            algorithm: 'RS256',
-            expiresIn: '1h',
-        });
-
-        const refreshToken = this.jwtService.sign(payload, {
-            privateKey,
-            algorithm: 'RS256',
-            expiresIn: '6h',
-        });
-
-        return { accessToken, refreshToken };
-    }
-
-    async handleRefreshToken(
-        shopId: string, 
-        deviceId: string,
-        requestRefreshToken: string
-    ): Promise<{
-        accessToken: string;
-        refreshToken: string;
-        update: any;
-        createUsedToken: any;
-    }> {
-        return await this.prismaService.$transaction(async (tx) => {
-            // Check if token has been used before
-            const duplicateJWT = await tx.refreshTokenUsed.findFirst({
-                where: { token: requestRefreshToken }
-            });
-
-            if (duplicateJWT) {
-                // Invalidate all tokens for this account (security measure)
-                await tx.keyToken.updateMany({
-                    where: { authId: shopId },
-                    data: { isActive: false, updatedAt: BigInt(Date.now()) }
-                });
-                throw new ForbiddenException('Token reuse detected, please login again');
-            }
-
-            // Find the key token
-            const keyStore = await tx.keyToken.findFirst({
-                where: {
-                    authId: shopId,
-                    deviceId: deviceId,
-                    refreshToken: requestRefreshToken,
-                    isActive: true
-                }
-            });
-
-            if (!keyStore) throw new UnauthorizedException('Invalid refresh token');
-
-            const foundShop = await tx.account.findFirst({
-                where: {
-                    id: shopId,
-                    accountType: AccountType.SHOP
-                },
-                include: {
-                    authentication: true,
-                    profile: true,
-                    shopBusiness: true,
-                    security: true
-                }
-            });
-            
-            if (!foundShop) throw new UnauthorizedException('Shop not registered');
-
-            // Generate new key pair
-            const { publicKey, privateKey } = await this.generateKeyPair();
-            const { accessToken, refreshToken } = this.createTokenPair(
-                foundShop.id,
-                deviceId,
-                foundShop.authentication.email, 
-                privateKey
-            );
-
-            // Update key token
-            const update = await tx.keyToken.update({
-                where: { id: keyStore.id },
-                data: {
-                    publicKey,
-                    refreshToken,
-                    updatedAt: BigInt(Date.now())
-                }
-            });
-
-            // Create used token record
-            const createUsedToken = await tx.refreshTokenUsed.create({
-                data: {
-                    keyTokenId: keyStore.id,
-                    token: requestRefreshToken,
-                    reason: 'refresh',
-                    createdAt: BigInt(Date.now())
-                }
-            });
-
-            return {
-                accessToken,
-                refreshToken,
-                update,
-                createUsedToken
-            };
-        });
-    }
-
-    async logout(keyStore: KeyToken): Promise<any> {
-        // Remove all key tokens for this account
-        return await this.prismaService.keyToken.updateMany({
-            where: {
-                authId: keyStore.authId,
-                deviceId: keyStore.deviceId
-            },
-            data: {
-                isActive: false,
-                updatedAt: BigInt(Date.now())
-            }
-        });
-    };
 
     /**
      * 1 check whether shop existed or not
@@ -231,31 +102,12 @@ export class ShopAuthService extends AuthService {
                     foundShop.id, 
                     deviceId, 
                     foundShop.authentication.email, 
-                    privateKey
+                    privateKey,
+                    AccountType.SHOP
                 );
 
                 // 5. Create/update key store (per device)
-                await tx.keyToken.upsert({
-                    where: {
-                        authId_deviceId: {
-                            authId: foundShop.id,
-                            deviceId
-                        }
-                    },
-                    update: {
-                        publicKey,
-                        refreshToken,
-                        updatedAt: BigInt(Date.now())
-                    },
-                    create: {
-                        authId: foundShop.id,
-                        deviceId,
-                        publicKey,
-                        refreshToken,
-                        createdAt: BigInt(Date.now()),
-                        updatedAt: BigInt(Date.now())
-                    }
-                });
+                await this.upsertKeyStore(foundShop.id, deviceId, publicKey, refreshToken, tx);
 
                 return {
                     shop: getInfoData(['id'], foundShop),
@@ -427,7 +279,8 @@ export class ShopAuthService extends AuthService {
                 result.id,
                 deviceId,
                 email,
-                privateKey
+                privateKey,
+                AccountType.SHOP
             );
 
             if (!accessToken || !refreshToken) throw new BadRequestException('Create tokens error!!!!!!');

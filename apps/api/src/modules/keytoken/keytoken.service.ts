@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { hashToken } from "src/modules/auth/auth-token.util";
 import { PrismaService } from "src/services/prisma/prisma.service";
 //import { KeyToken, RefreshTokenUsed } from "@prisma/client";
 // import { KeyToken, RefreshTokenUsed } from "@prisma/client";
@@ -36,7 +37,7 @@ export class KeyTokenService {
             },
             update: { 
                 publicKey, 
-                refreshToken, 
+                refreshToken: hashToken(refreshToken),
                 isActive: true,
                 updatedAt: currentTime
             },
@@ -44,7 +45,7 @@ export class KeyTokenService {
                 authId: accountId,
                 deviceId,
                 publicKey, 
-                refreshToken, 
+                refreshToken: hashToken(refreshToken),
                 isActive: true,
                 createdAt: currentTime,
                 updatedAt: currentTime
@@ -120,7 +121,7 @@ export class KeyTokenService {
     async findByRefreshToken(refreshToken: string): Promise<KeyToken | null> {
         return this.prismaService.keyToken.findFirst({
             where: { 
-                refreshToken,
+                refreshToken: hashToken(refreshToken),
                 isActive: true
             },
         });
@@ -131,7 +132,7 @@ export class KeyTokenService {
      */
     async findByUsedRefreshToken(token: string): Promise<RefreshTokenUsed | null> {
         return this.prismaService.refreshTokenUsed.findFirst({
-            where: { token },
+            where: { token: hashToken(token) },
         });
     }
 
@@ -151,7 +152,7 @@ export class KeyTokenService {
         return this.prismaService.refreshTokenUsed.create({
             data: {
                 keyTokenId,
-                token,
+                token: hashToken(token),
                 reason,
                 userAgent,
                 ipAddress,

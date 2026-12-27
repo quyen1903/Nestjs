@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { KeyTokenService } from 'src/modules/keytoken/keytoken.service';
+import { readRefreshToken } from './auth-token.util';
 
 @Injectable()
 export class RefreshTokenGuard implements CanActivate {
@@ -18,7 +19,7 @@ export class RefreshTokenGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest();
-    const refreshToken = request.headers['x-rtoken-id'] as string;
+    const refreshToken = readRefreshToken(request);
     if (!refreshToken) throw new UnauthorizedException('Missing refresh token');
 
     const decoded = this.jwtService.decode(refreshToken) as any;
@@ -44,9 +45,8 @@ export class RefreshTokenGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    // request.user = user;
-    // request.keyStore = keyStore;
-    // request.refreshToken = refreshToken;
+    if (user.type !== 'refresh') throw new UnauthorizedException('Invalid refresh token');
+
     request.account = user;
     request.accountId = user.accountId;
     request.deviceId = user.deviceId;

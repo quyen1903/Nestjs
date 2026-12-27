@@ -6,6 +6,10 @@ type RequestOptions = {
   body?: unknown;
   token?: string;
   headers?: HeadersInit;
+  /** Sends and accepts the HttpOnly refresh cookie. Only auth endpoints need it. */
+  withCredentials?: boolean;
+  /** Lets the request finish even if the page is being reloaded. */
+  keepalive?: boolean;
 };
 
 export class ApiError extends Error {
@@ -32,6 +36,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const response = await fetch(`${apiConfig.baseUrl}${path}`, {
     method: options.method ?? "GET",
     headers,
+    credentials: options.withCredentials ? "include" : "same-origin",
+    keepalive: options.keepalive,
     body: options.body === undefined ? undefined : JSON.stringify(options.body)
   });
 

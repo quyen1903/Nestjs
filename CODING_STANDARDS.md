@@ -335,6 +335,8 @@ type JwtShop = {
 Rules:
 
 - Verify token signature, issuer/audience if configured, expiration, and subject.
+- Every token carries `type: 'access' | 'refresh'`; guards must reject the other type.
+- Persist refresh and reset tokens only as digests (`hashToken` in `auth-token.util.ts`).
 - Do not trust decoded token data without verification.
 - Do not accept client-provided role or permissions outside verified auth context.
 - Refresh tokens must be revocable and stored server-side or tracked by secure token records.

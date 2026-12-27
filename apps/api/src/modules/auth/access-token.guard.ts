@@ -37,6 +37,8 @@ export class AccessTokenGuard implements CanActivate {
             throw new UnauthorizedException('Invalid access token');
         }
 
+        if (account.type !== 'access') throw new UnauthorizedException('Invalid access token');
+
         request.account = account;
         request.accountId = account.accountId;
         request.deviceId = account.deviceId;

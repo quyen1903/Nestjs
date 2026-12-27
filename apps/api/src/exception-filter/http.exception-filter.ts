@@ -1,6 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { Response } from 'express';
-import { NODE_ENV } from 'src/app.config';
 @Catch(HttpException)
 export class HttpExceptionFilter implements ExceptionFilter {
     private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -33,7 +32,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
             path: request.url,
             timestamp: new Date().toISOString(),
             error: (exception as any).error,
-            stack: NODE_ENV === 'production' ? '🧌' : exception.stack,
         });
     }
 

@@ -2,13 +2,11 @@ import {
     Injectable,
     UnauthorizedException, 
     BadRequestException, 
-    ForbiddenException, 
+    ConflictException,
     BadGatewayException
 } from '@nestjs/common';
 
 import { 
-    KeyToken,
-    RefreshTokenUsed,
     Account,
     AccountType,
     AuthMethod,
@@ -26,6 +24,7 @@ import { randomBytes } from 'node:crypto';
 import { ResetPasswordDTO } from './dto/reset-password.dto';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from '../auth.service';
+import { hashToken } from '../auth-token.util';
 import { ProducerService } from 'src/services/kafka/services/producer.service';
 
 @Injectable()
@@ -39,36 +38,6 @@ export class UserAuthService extends AuthService{
     ) {
         super(prismaService,jwtService, producerService);
     };
-
-    // Updated to match your guard expectations
-    protected override createTokenPair(accountId: string, deviceId: string, email: string, privateKey: string){
-        const accessPayload = {                
-            accountId, 
-            deviceId,  // Added for guard compatibility
-            email,
-            role: 'USER'
-        };
-        
-        const refreshPayload = {
-            accountId,  
-            deviceId,
-            email,
-            role: 'USER'
-        };
-        
-        const accessToken = this.jwtService.sign(accessPayload, {
-            privateKey,              
-            algorithm: 'RS256',      
-            expiresIn: '1h',         
-        })
-
-        const refreshToken = this.jwtService.sign(refreshPayload, {
-            privateKey,              
-            algorithm: 'RS256',      
-            expiresIn: '6h',         
-        })
-        return {accessToken, refreshToken}
-    }
 
     /**
      * Find user account by email with all related data
@@ -90,118 +59,6 @@ export class UserAuthService extends AuthService{
             }
         });
     }
-
-    /**
-     * Find user account by ID
-     */
-    private async findUserAccountById(accountId: string) {
-        return this.prismaService.account.findFirst({
-            where: {
-                id: accountId,
-                accountType: AccountType.USER
-            },
-            include: {
-                authentication: true,
-                profile: true,
-                userBehavior: true,
-                security: true
-            }
-        });
-    }
-
-    async handleRefreshToken( 
-        accountId: string, 
-        deviceId: string,
-        storedRefreshToken: string 
-    ): Promise<{
-        accessToken: string,
-        refreshToken: string
-        update: KeyToken;
-        createUsedToken: RefreshTokenUsed; 
-    }>{
-        return await this.prismaService.$transaction(async (tx) => {
-            // Check if token has been used before
-            const duplicateJWT = await tx.refreshTokenUsed.findFirst({
-                where: { token: storedRefreshToken }
-            });
-
-            if(duplicateJWT) {
-                // Invalidate all tokens for this account (security measure)
-                await tx.keyToken.updateMany({
-                    where: { authId: accountId },
-                    data: { isActive: false, updatedAt: BigInt(Date.now()) }
-                });
-                throw new ForbiddenException('Token reuse detected, please login again');
-            }
-
-            // Find the key token
-            const keyStore = await tx.keyToken.findFirst({
-                where: {
-                    authId: accountId,
-                    deviceId: deviceId,
-                    refreshToken: storedRefreshToken,
-                    isActive: true
-                }
-            });
-
-            if(!keyStore) throw new UnauthorizedException('Invalid refresh token');
-
-            const foundUser = await this.findUserAccountById(accountId);
-            if(!foundUser) throw new UnauthorizedException('User not registered');
-
-            // Generate new key pair
-            const { publicKey, privateKey } = await this.generateKeyPair();
-            
-            // Updated call signature to match new createTokenPair
-            const {accessToken, refreshToken} = this.createTokenPair(
-                foundUser.id, 
-                deviceId,  // Now includes deviceId
-                foundUser.authentication.email, 
-                privateKey
-            );
-
-            // Update key token
-            const update = await tx.keyToken.update({
-                where: { id: keyStore.id },
-                data: {
-                    publicKey,
-                    refreshToken,
-                    updatedAt: BigInt(Date.now())
-                }
-            });
-
-            // Create used token record
-            const createUsedToken = await tx.refreshTokenUsed.create({
-                data: {
-                    keyTokenId: keyStore.id,
-                    token: storedRefreshToken,
-                    reason: 'refresh',
-                    createdAt: BigInt(Date.now())
-                }
-            });
-
-            return {
-                accessToken,
-                refreshToken,
-                update,
-                createUsedToken
-            };
-        });
-    };
-
-    async logout ( keyStore: KeyToken ): Promise<any>{
-        // Deactivate all key tokens for this account
-        return await this.prismaService.keyToken.updateMany({
-            where: {
-                authId: keyStore.authId,
-                deviceId: keyStore.deviceId
-            },
-            data: {
-                isActive: false,
-                updatedAt: BigInt(Date.now())
-            }
-        });
-    };
 
     async loginManual(login: LoginUserManualDTO, deviceId: string = crypto.randomUUID()): Promise<{
         user: object;
@@ -248,27 +105,7 @@ export class UserAuthService extends AuthService{
             if(!accessToken || !refreshToken) throw new BadGatewayException('Create tokens error!!!!!!');
 
             // Create/update key store within transaction
-            const keyStore = await tx.keyToken.upsert({
-                where: {
-                    authId_deviceId: {
-                        authId: foundUser.id,
-                        deviceId: sessionDeviceId
-                    }
-                },
-                update: {
-                    publicKey,
-                    refreshToken,
-                    updatedAt: BigInt(Date.now())
-                },
-                create: {
-                    authId: foundUser.id,
-                    deviceId: sessionDeviceId,
-                    publicKey,
-                    refreshToken,
-                    createdAt: BigInt(Date.now()),
-                    updatedAt: BigInt(Date.now())
-                }
-            });
+            await this.upsertKeyStore(foundUser.id, sessionDeviceId, publicKey, refreshToken, tx);
 
             return {
                 user: getInfoData(['id'], foundUser),
@@ -310,7 +147,6 @@ export class UserAuthService extends AuthService{
         }
         
         const resetToken = randomBytes(32).toString('hex');
-        const tokenHash = await this.hashPassword(resetToken, 'reset_salt'); // Hash the token for storage
         
         // Set token expiration (1 hour from now)
         const expiresAt = new Date();
@@ -319,8 +155,7 @@ export class UserAuthService extends AuthService{
         await this.prismaService.passwordReset.create({
             data: {
                 authId: user.id,
-                token: resetToken,
-                tokenHash,
+                tokenHash: hashToken(resetToken),
                 requestedAt: new Date(),
                 expiresAt,
                 createdAt: BigInt(Date.now()),
@@ -340,7 +175,7 @@ export class UserAuthService extends AuthService{
         return await this.prismaService.$transaction(async (tx) => {
             const passwordReset = await tx.passwordReset.findFirst({
                 where: {
-                    token,
+                    tokenHash: hashToken(token),
                     isUsed: false,
                     expiresAt: { gt: new Date() }
                 }
@@ -350,30 +185,28 @@ export class UserAuthService extends AuthService{
                 throw new BadRequestException('Invalid or expired token');
             }
 
-            // Generate new salt and hash password
+            // Consume every outstanding reset token of the account. The count check
+            // stops two concurrent requests from both using the same token.
+            const now = BigInt(Date.now());
+            const consumed = await tx.passwordReset.updateMany({
+                where: { id: passwordReset.id, isUsed: false },
+                data: { isUsed: true, usedAt: new Date(), attemptCount: { increment: 1 }, updatedAt: now }
+            });
+            if (consumed.count !== 1) throw new BadRequestException('Invalid or expired token');
+            await tx.passwordReset.updateMany({
+                where: { authId: passwordReset.authId, isUsed: false },
+                data: { isUsed: true, updatedAt: now }
+            });
+
             const salt = randomBytes(32).toString('hex');
             const passwordHashed = await this.hashPassword(password, salt);
+            await tx.accountAuthentication.update({
+                where: { accountId: passwordReset.authId },
+                data: { passwordHash: passwordHashed, passwordSalt: salt, updatedAt: now }
+            });
 
-            // Update token and password in single transaction
-            await Promise.all([
-                tx.passwordReset.update({
-                    where: { id: passwordReset.id },
-                    data: {
-                        isUsed: true,
-                        usedAt: new Date(),
-                        attemptCount: { increment: 1 },
-                        updatedAt: BigInt(Date.now())
-                    }
-                }),
-                tx.accountAuthentication.update({
-                    where: { accountId: passwordReset.authId },
-                    data: {
-                        passwordHash: passwordHashed,
-                        passwordSalt: salt,
-                        updatedAt: BigInt(Date.now())
-                    }
-                })
-            ]);
+            // Whoever held a session before the reset must log in again.
+            await this.logoutAll(passwordReset.authId, tx);
 
             return { message: 'Password reset successful' };
         });
@@ -382,7 +215,7 @@ export class UserAuthService extends AuthService{
     async validatePasswordResetToken(token: string): Promise<{ valid: boolean }> {
         const passwordReset = await this.prismaService.passwordReset.findFirst({
             where: {
-                token,
+                tokenHash: hashToken(token),
                 isUsed: false,
                 expiresAt: {
                     gt: new Date()
@@ -415,6 +248,13 @@ export class UserAuthService extends AuthService{
         let account: Account;
 
         if (!existingSocial) {
+            // Never link automatically: email ownership of password accounts is not
+            // verified, so linking could hand the account to whoever registered first.
+            const emailOwner = await this.prismaService.accountAuthentication.findUnique({ where: { email } });
+            if (emailOwner) {
+                throw new ConflictException('Email already registered, please login with your password');
+            }
+
             const currentTime = BigInt(Date.now());
             
             // Create new user and related entities if social record does not exist
@@ -447,8 +287,6 @@ export class UserAuthService extends AuthService{
                         provider: 'google',
                         providerId: socialData.providerId,
                         providerEmail: email,
-                        accessToken: socialData.accessToken,
-                        refreshToken: socialData.refreshToken,
                         expiresAt: socialData.expiresAt ? BigInt(socialData.expiresAt) : null,
                         createdAt: currentTime,
                         updatedAt: currentTime

@@ -304,8 +304,7 @@ model RefreshTokenUsed {
 model PasswordReset {
   id           String      @id @default(uuid())
   authId       String      @map("auth_id")
-  token        String      @unique
-  tokenHash    String      @map("token_hash") // Hashed version for security
+  tokenHash    String      @unique @map("token_hash") // SHA-256; the raw token only exists in the email
   
   // Request details
   requestedAt  DateTime    @default(now()) @map("requested_at")
@@ -324,12 +323,13 @@ model PasswordReset {
   maxAttempts  Int         @default(5) @map("max_attempts")
   isBlocked    Boolean     @default(false) @map("is_blocked")
   
+  isActive     Boolean     @default(true) @map("is_active")
+  
   createdAt    BigInt      @default(0) @map("created_at")
   updatedAt    BigInt      @default(0) @map("updated_at")
   
   authentication AccountAuthentication @relation(fields: [authId], references: [accountId])
   
-  @@index([token])
   @@index([authId])
   @@index([expiresAt])
   @@map("password_resets")

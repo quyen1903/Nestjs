@@ -9,6 +9,7 @@ import { PrismaExceptionInterceptor } from './interceptors/prisma-exception.inte
 import { SuccessInterceptor } from './interceptors/response.interceptor';
 import { ValidationCustomPipe } from './pipes/validation-custom.pipe';
 import { HttpExceptionFilter } from './exception-filter/http.exception-filter';
+import { allowedOrigins } from './app.config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 (BigInt.prototype as any).toJSON = function () {
@@ -65,7 +66,7 @@ async function bootstrap() {
             
             // Configure CORS
             app.enableCors({
-                origin: process.env.ALLOWED_ORIGINS?.split(',') || '*',
+                origin: allowedOrigins(),
                 methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
                 credentials: true,
             });

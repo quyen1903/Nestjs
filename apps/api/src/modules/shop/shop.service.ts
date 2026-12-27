@@ -24,29 +24,6 @@ export class ShopService extends AuthService {
     super(prismaService, jwtService, producerService);
   }
 
-  protected override createTokenPair(accountId: string, email: string, privateKey: string) {
-    const payload = {
-      accountId,
-      email,
-      role: 'SHOP',
-      permissions: ['order:read', 'order:write']
-    };
-
-    const accessToken = this.jwtService.sign(payload, {
-      privateKey,
-      algorithm: 'RS256',
-      expiresIn: '1h',
-    });
-
-    const refreshToken = this.jwtService.sign(payload, {
-      privateKey,
-      algorithm: 'RS256',
-      expiresIn: '6h',
-    });
-
-    return { accessToken, refreshToken };
-  }
-
   // async register(register: RegisterShopDTO): Promise<{
   //   shop: object;
   //   accessToken: string;

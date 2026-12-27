@@ -1,50 +1,45 @@
-import { Controller, Get, UseGuards, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { AuthService } from './auth.service';
 import type { Request, Response } from 'express';
+import { frontendUrl } from 'src/app.config';
+import { setRefreshCookie } from './auth-token.util';
+import { AuthService } from './auth.service';
+import { AuthenticatedRequest } from './dto/auth-request.dto';
+import { GoogleCallbackGuard } from './google-callback.guard';
+import { RefreshTokenGuard } from './refresh-token.guard';
 
-@Controller('auth')
+// RouterModule already mounts this module under /auth.
+@Controller()
 export class AuthController {
     constructor(private readonly authService: AuthService) {}
 
-    /**
-     * #1st route
-     * this method triggered when we click sign-in with google\
-     * after user successfully login, we redirect to second route
-     */
+    /** Starts the Google OAuth flow; the guard performs the redirect. */
     @Get('google')
     @UseGuards(AuthGuard('google'))
-    async googleAuth() {
-        // This route initiates the Google OAuth flow
-    }
+    googleAuth() {}
 
     /**
-     * #2nd route
-     * after user successfully login, googel redirect to this route
-     * this time authguard handle response from google
-     * @param req 
-     * @param res 
-     * @returns 
+     * Google redirects here after login. The web app then restores the session
+     * from the HttpOnly refresh cookie, so no token appears in a URL.
      */
     @Get('google/callback')
-    @UseGuards(AuthGuard('google'))
-    async googleAuthCallback(@Req() req: Request, @Res() res: Response) {
-        const { accessToken, refreshToken } = (req as any).user;
+    @UseGuards(GoogleCallbackGuard)
+    googleAuthCallback(@Req() req: Request, @Res() res: Response) {
+        const result = (req as any).user as { refreshToken?: string; error?: string };
+        if (!result.refreshToken) {
+            return res.redirect(`${frontendUrl()}/login?error=${result.error ?? 'google_failed'}`);
+        }
 
-        res.cookie('access_token', accessToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
-            maxAge: 24 * 60 * 60 * 1000,
-        });
-
-        res.cookie('refresh_token', refreshToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
-            maxAge: 7 * 24 * 60 * 60 * 1000,
-        });
-
-        return res.sendFile('auth-success.html', { root: 'public' });
+        setRefreshCookie(res, result.refreshToken);
+        return res.redirect(`${frontendUrl()}/account`);
     }
-} 
+
+    /** Role-independent refresh, used by the web app to restore a session after a reload. */
+    @Post('refresh')
+    @UseGuards(RefreshTokenGuard)
+    async refresh(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
+        const result = await this.authService.rotateRefreshToken(req.accountId, req.deviceId, req.refreshToken);
+        setRefreshCookie(res, result.refreshToken);
+        return result;
+    }
+}

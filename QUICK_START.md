@@ -29,6 +29,17 @@ DATABASE_URL=postgresql://user:password@localhost:5432/ecommerce_db
 JWT_SECRET_KEY=replace-me-local-only
 KAFKA_ENABLED=false
 DISCORD_ENABLED=false
+FRONTEND_URL=http://localhost:3000
+```
+
+`FRONTEND_URL` is where Google login returns to and the default allowed CORS
+origin. Set `ALLOWED_ORIGINS` (comma-separated) to allow others.
+
+The web app shows mock data unless `apps/web/.env.local` contains:
+
+```env
+NEXT_PUBLIC_API_MODE=live
+NEXT_PUBLIC_API_BASE_URL=http://localhost:3056/v1/api
 ```
 
 Kafka is disabled by default. Set `KAFKA_ENABLED=true` only when you are running
@@ -41,9 +52,11 @@ request ID only, never request bodies or query values.
 ## Database
 
 ```bash
-pnpm --filter @ecommerce/api prisma migrate dev
-pnpm --filter @ecommerce/api prisma db seed
+pnpm --filter @ecommerce/api exec prisma generate
+pnpm --filter @ecommerce/api exec prisma migrate deploy
 ```
+
+There is no seed script; register a shop from the web app to create data.
 
 ## Run
 
@@ -81,6 +94,7 @@ pnpm build
 pnpm --filter @ecommerce/api typecheck
 pnpm --filter @ecommerce/api build
 pnpm --filter @ecommerce/api test
+# Auth integration tests also run when TEST_DATABASE_URL names a migrated test database
 pnpm --filter @ecommerce/api start
 
 # Web package
@@ -112,7 +126,7 @@ packages/                Future shared packages
 pnpm install
 
 # Check Prisma migration status
-pnpm --filter @ecommerce/api prisma migrate status
+pnpm --filter @ecommerce/api exec prisma migrate status
 
 # Use a different API port in PowerShell
 $env:PORT="3057"
