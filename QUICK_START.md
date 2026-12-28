@@ -56,7 +56,15 @@ pnpm --filter @ecommerce/api exec prisma generate
 pnpm --filter @ecommerce/api exec prisma migrate deploy
 ```
 
-There is no seed script; register a shop from the web app to create data.
+Register a shop from the web app first, then add a demo catalog to it. The command
+stops unless `SEED_DATABASE` matches the database name in `DATABASE_URL`, and it
+skips products that already exist. If there are several shops, also set
+`SEED_SHOP_EMAIL`.
+
+```powershell
+$env:SEED_DATABASE="ecommerce_db"
+pnpm --filter "@ecommerce/api" exec prisma db seed
+```
 
 ## Run
 
