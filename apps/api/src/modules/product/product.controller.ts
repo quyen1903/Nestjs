@@ -11,13 +11,7 @@ import { AccessTokenGuard } from '../auth/access-token.guard';
 
 import { CreateBrandDTO } from './dto/create-brand.dto';
 import { CreateCategoryDTO } from './dto/create-category.dto';
-import { CreateSpuDTO } from './dto/create-spu.dto';
-import { CreateSkuDTO } from './dto/create-sku.dto';
-
-// Add this DTO for update operations
-export class UpdateProductDTO extends CreateSpuDTO {
-    // Inherits all fields from CreateSpuDTO but makes them optional for updates
-}
+import { UpdateProductDTO } from './dto/update-product.dto';
 
 @Controller('product')
 @ApiBearerAuth('access')
@@ -63,7 +57,7 @@ export class ProductController {
     @Roles(AccountType.SHOP)
     async updateProduct(
         @Param('productId') productId: string,
-        @Body() updateProductDTO: Partial<CreateSpuDTO & CreateSkuDTO>,
+        @Body() updateProductDTO: UpdateProductDTO,
         @AuthRequest('account') account: JWTdecode
     ) {
         return this.productService.updateProduct(

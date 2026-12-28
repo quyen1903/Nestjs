@@ -20,6 +20,12 @@ export type PageResult<T> = {
 export type TenantContext = {
   organizationId: string;
   actorType: "shop" | "admin";
+  accessToken?: string;
+};
+
+export type Brand = {
+  id: string;
+  name: string;
 };
 
 export type AuthSession = {
@@ -55,7 +61,9 @@ export type Product = {
   name: string;
   intro: string;
   description: string;
+  brandId?: string;
   brand: string;
+  categoryId?: string;
   category: string;
   categorySlug: string;
   shopId: string;

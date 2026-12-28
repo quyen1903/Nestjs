@@ -1,8 +1,11 @@
 import { apiConfig } from "@/api/config";
-import { apiRequest } from "@/api/http";
+import { ApiError, apiRequest } from "@/api/http";
 import { mockCategories, mockProducts } from "@/api/mock-data";
 import { slugify } from "@/lib/utils";
-import type { Category, PageResult, Product, ProductFilters } from "@/types/domain";
+import type { Brand, Category, PageResult, Product, ProductFilters } from "@/types/domain";
+
+/** Live product slugs end with the product ID, because names are not unique across shops. */
+const PRODUCT_ID_SUFFIX = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export async function listProducts(filters: ProductFilters = {}): Promise<PageResult<Product>> {
   if (apiConfig.mode === "live") {
@@ -24,24 +27,39 @@ export async function listProducts(filters: ProductFilters = {}): Promise<PageRe
 
 export async function listCategories(): Promise<Category[]> {
   if (apiConfig.mode === "live") {
-    try {
-      const payload = await apiRequest<unknown[]>("/category");
-      return payload.map((category) => normalizeCategory(category));
-    } catch {
-      // TODO: wire category reads after the backend category response is finalized.
-    }
+    const payload = await apiRequest<unknown[]>("/category");
+    return payload.map((category) => normalizeCategory(category));
   }
 
   return simulate(mockCategories);
 }
 
+export async function listBrands(): Promise<Brand[]> {
+  if (apiConfig.mode === "live") {
+    return apiRequest<Brand[]>("/brand");
+  }
+
+  const names = Array.from(new Set(mockProducts.map((product) => product.brand)));
+  return simulate(names.map((name) => ({ id: mockId("brand", name), name })));
+}
+
+export function mockId(kind: "brand" | "cat", name: string) {
+  return `${kind}-${slugify(name)}`;
+}
+
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   if (apiConfig.mode === "live") {
+    const id = slug.match(PRODUCT_ID_SUFFIX)?.[0];
+    if (!id) return null;
+
     try {
-      const payload = await apiRequest<unknown>(`/product/productByName/${encodeURIComponent(slug)}`);
+      const payload = await apiRequest<Record<string, unknown>>(`/product/productById/${id}`);
+      // The endpoint also returns drafts, which must not appear on the storefront.
+      if (payload.status !== 1 || payload.isMarketable !== true) return null;
       return normalizeProduct(payload);
-    } catch {
-      // TODO: add a dedicated slug endpoint or pass canonical product IDs from routes.
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
     }
   }
 
@@ -93,41 +111,47 @@ function normalizeProducts(payload: unknown[]): Product[] {
   return payload.map(normalizeProduct).filter((product): product is Product => Boolean(product));
 }
 
-function normalizeProduct(payload: unknown): Product | null {
+export function normalizeProduct(payload: unknown): Product | null {
   if (!payload || typeof payload !== "object") return null;
   const source = payload as Record<string, any>;
   const sku = Array.isArray(source.skus) ? source.skus[0] : source.sku;
   const price = Number(sku?.price ?? source.price ?? 0);
+  // Checkout decrements inventory, so it is more accurate than the SKU's own stock when present.
+  const stock = Number(sku?.inventory?.inventoryStock ?? sku?.stock ?? source.stock ?? 0);
   const images = collectImages(source.images, source.image, sku?.images, sku?.image);
   const name = String(source.name ?? sku?.name ?? "Untitled product");
   const category = String(source.category?.name ?? source.category ?? "General");
 
+  const id = String(source.id ?? source.productId ?? sku?.id ?? slugify(name));
+
   return {
-    id: String(source.id ?? source.productId ?? sku?.id ?? slugify(name)),
-    slug: slugify(name),
+    id,
+    slug: `${slugify(name)}-${id}`,
     name,
     intro: String(source.intro ?? source.description ?? ""),
     description: String(source.content ?? source.description ?? source.intro ?? ""),
+    brandId: source.brandId,
     brand: String(source.brand?.name ?? source.brandName ?? sku?.brandName ?? "Marketplace"),
+    categoryId: source.categoryId,
     category,
     categorySlug: slugify(category),
     shopId: String(source.shopBusinessId ?? source.shopId ?? "unknown-shop"),
     shopName: String(source.shop?.name ?? "Marketplace shop"),
     images,
-    price: price > 9999 ? price / 100 : price,
+    price,
     compareAtPrice: undefined,
     currency: "USD",
     rating: Number(source.rating ?? 4.5),
     reviewCount: Number(source.reviewCount ?? source.reviews ?? 0),
-    stockEstimate: Number(sku?.stock ?? source.stock ?? 0),
-    stockStatus: Number(sku?.stock ?? source.stock ?? 0) > 0 ? "in_stock" : "out_of_stock",
+    stockEstimate: stock,
+    stockStatus: stock > 0 ? "in_stock" : "out_of_stock",
     tags: [],
     variants: [
       {
         id: String(sku?.id ?? source.id ?? "default"),
         name: String(sku?.name ?? name),
-        price: price > 9999 ? price / 100 : price,
-        stockEstimate: Number(sku?.stock ?? source.stock ?? 0),
+        price,
+        stockEstimate: stock,
         image: images[0],
         attributes: parseAttributes(sku?.attributes)
       }
@@ -150,9 +174,10 @@ function normalizeCategory(payload: unknown): Category {
 }
 
 function collectImages(...values: unknown[]): string[] {
-  const result = values
+  const urls = values
     .flatMap((value) => (Array.isArray(value) ? value : value ? [value] : []))
     .filter((value): value is string => typeof value === "string" && value.length > 0);
+  const result = [...new Set(urls)];
   return result.length
     ? result
     : ["https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1400&q=82"];

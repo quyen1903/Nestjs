@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAddCartItem } from "@/features/cart/api/cart.queries";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, isExternalImage } from "@/lib/utils";
 import type { Product } from "@/types/domain";
 
 export function ProductCard({ product }: { product: Product }) {
@@ -22,6 +22,7 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="relative aspect-[4/3] overflow-hidden bg-secondary">
           <Image
             src={product.images[0]}
+            unoptimized={isExternalImage(product.images[0])}
             alt={product.name}
             fill
             sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"

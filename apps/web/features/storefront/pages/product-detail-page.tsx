@@ -112,7 +112,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               <TabsTrigger value="shipping">Shipping</TabsTrigger>
               <TabsTrigger value="shop">Shop</TabsTrigger>
             </TabsList>
-            <TabsContent value="details" className="leading-7 text-muted-foreground">
+            <TabsContent value="details" className="whitespace-pre-line leading-7 text-muted-foreground">
               {current.description}
             </TabsContent>
             <TabsContent value="shipping" className="leading-7 text-muted-foreground">

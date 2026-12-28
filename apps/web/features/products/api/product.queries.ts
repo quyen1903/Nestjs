@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { listCategories, listProducts, listProductsByCategory, getProductBySlug } from "@/api/catalog.client";
+import { listBrands, listCategories, listProducts, listProductsByCategory, getProductBySlug } from "@/api/catalog.client";
 import { queryKeys } from "@/api/query-keys";
 import type { ProductFilters } from "@/types/domain";
 
@@ -17,6 +17,13 @@ export function useCategories() {
   return useQuery({
     queryKey: queryKeys.categories,
     queryFn: listCategories
+  });
+}
+
+export function useBrands() {
+  return useQuery({
+    queryKey: queryKeys.brands,
+    queryFn: listBrands
   });
 }
 

@@ -7,6 +7,12 @@ import { CreateSkuDTO } from "./dto/create-sku.dto";
 import { CreateSpuDTO } from "./dto/create-spu.dto";
 import { CreateBrandDTO } from "./dto/create-brand.dto";
 import { CreateCategoryDTO } from "./dto/create-category.dto";
+import { UpdateProductDTO } from "./dto/update-product.dto";
+import { Prisma, Sku } from "prisma/generated/prisma";
+
+/** The first SKU is the one shown to the shop and the one updateProduct edits. */
+const SKU_ORDER: Prisma.SkuOrderByWithRelationInput[] = [{ createdAt: 'asc' }, { id: 'asc' }];
+
 @Injectable()
 export class ProductService {
     constructor( 
@@ -25,6 +31,8 @@ export class ProductService {
      * @returns base on spu existed or not
      */
     async createProduct(spu: CreateSpuDTO,  sku: CreateSkuDTO, shopBusinessId: string){
+        await this.assertCatalogReferences(spu);
+
         // we check spu existed or not
         const spuExisted =await this.prismaService.spu.findFirst({
             where:{
@@ -57,6 +65,7 @@ export class ProductService {
                         ...sku
                     }
                 });
+                await this.createInventory(tx, newSKU, shopBusinessId);
 
                 //return spu and sku
                 return { spu: spuExisted, sku: newSKU };
@@ -85,6 +94,7 @@ export class ProductService {
                 data:{ ...spu, shopBusinessId }
             });
             const newSKU = await tx.sku.create({data: {spuId: newSPU.id,...sku} });
+            await this.createInventory(tx, newSKU, shopBusinessId);
 
             return { newSPU, newSKU };
         })
@@ -103,6 +113,39 @@ export class ProductService {
             ]
         });
         return { spu: result.newSPU, sku: result.newSKU };
+    }
+
+    /** Without this check an unknown id surfaces as a database foreign key error. */
+    private async assertCatalogReferences({ brandId, categoryId }: Partial<CreateSpuDTO>) {
+        if (brandId !== undefined) {
+            const brand = await this.prismaService.brand.findFirst({
+                where: { id: brandId, isActive: true },
+                select: { id: true }
+            });
+            if (!brand) throw new BadRequestException('Brand not found');
+        }
+
+        if (categoryId !== undefined) {
+            const category = await this.prismaService.category.findFirst({
+                where: { id: categoryId, isActive: true },
+                select: { id: true }
+            });
+            if (!category) throw new BadRequestException('Category not found');
+        }
+    }
+
+    /** Checkout reserves stock from inventories, so a SKU without a row cannot be ordered. */
+    private createInventory(tx: Prisma.TransactionClient, sku: Sku, shopBusinessId: string) {
+        const now = BigInt(Date.now());
+        return tx.inventory.create({
+            data: {
+                inventoryProductId: sku.id,
+                inventoryStock: sku.stock ?? 0,
+                shopBusinessId,
+                createdAt: now,
+                updatedAt: now,
+            }
+        });
     }
 
     async createBrand(body: CreateBrandDTO){
@@ -164,8 +207,10 @@ export class ProductService {
     async updateProduct(
         productId: string,
         shopBusinessId: string,
-        payload: Partial<CreateSpuDTO & CreateSkuDTO>
+        payload: UpdateProductDTO
     ){
+        await this.assertCatalogReferences(payload);
+
         const product = await this.prismaService.spu.findFirst(
             {
                 where: { 
@@ -173,7 +218,7 @@ export class ProductService {
                     shopBusinessId,
                     isActive: true
                 },
-                include: { skus: true },
+                include: { skus: { where: { isActive: true }, orderBy: SKU_ORDER } },
             });
         if (!product) throw new NotFoundException('Product not found'); 
 
@@ -191,12 +236,12 @@ export class ProductService {
                         ...spuUpdates, 
                         updatedAt: Date.now() 
                     },
-                    include:{ skus: true}
+                    include: { skus: { where: { isActive: true }, orderBy: SKU_ORDER } }
                 }); 
             }
 
             // Update first SKU if SKU fields are provided 
-            const skuFields = ['name', 'price', 'stock', 'image', 'images', 'attributes'];
+            const skuFields = ['name', 'price', 'stock', 'image', 'images', 'brandName', 'attributes'];
             const skuUpdates = Object.keys(payload) 
             .filter(key => skuFields.includes(key))
             .reduce((obj, key) => ({ ...obj, [key]: payload[key] }), {});
@@ -210,6 +255,21 @@ export class ProductService {
                         updatedAt: Date.now() 
                     } 
                 });
+
+                if (payload.stock !== undefined) {
+                    const now = BigInt(Date.now());
+                    await tx.inventory.upsert({
+                        where: { inventoryProductId: updatedSku.id },
+                        update: { inventoryStock: payload.stock, updatedAt: now },
+                        create: {
+                            inventoryProductId: updatedSku.id,
+                            inventoryStock: payload.stock,
+                            shopBusinessId,
+                            createdAt: now,
+                            updatedAt: now,
+                        }
+                    });
+                }
             };
 
             return { spu: updatedSpu, sku: updatedSku };
@@ -266,8 +326,10 @@ export class ProductService {
                         name: true,
                         price: true,
                         image: true,
-                        stock: true
-                    }
+                        stock: true,
+                        inventory: { select: { inventoryStock: true } }
+                    },
+                    orderBy: SKU_ORDER
                 },
                 brand: {
                     select: { name: true }
@@ -298,8 +360,10 @@ export class ProductService {
                     name: true,
                     price: true,
                     image: true,
-                    stock: true
-                }
+                    stock: true,
+                    inventory: { select: { inventoryStock: true } }
+                },
+                orderBy: SKU_ORDER
             },
             brand: {
                 select: { name: true }

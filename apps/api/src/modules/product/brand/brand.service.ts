@@ -11,6 +11,14 @@ export class BrandService {
         this.prismaService = prismaService;
     }
 
+    findAll() {
+        return this.prismaService.brand.findMany({
+            where: { isActive: true },
+            select: { id: true, name: true },
+            orderBy: [{ sort: 'asc' }, { name: 'asc' }],
+        });
+    }
+
     async create(createBrandDto: CreateBrandDto) {
         try {
             return await this.prismaService.brand.create({

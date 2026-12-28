@@ -12,7 +12,7 @@ import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
 import { Button } from "@/components/ui/button";
 import { useCart, useClearCart, useUpdateCartItem } from "@/features/cart/api/cart.queries";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, isExternalImage } from "@/lib/utils";
 
 export function CartPage() {
   const cart = useCart();
@@ -62,7 +62,7 @@ export function CartPage() {
               {cart.data.items.map((item) => (
                 <article key={item.id} className="grid gap-4 rounded-lg border bg-card p-4 shadow-soft-sm sm:grid-cols-[96px_1fr_auto]">
                   <div className="relative aspect-square overflow-hidden rounded-md bg-secondary">
-                    <Image src={item.image} alt={item.name} fill sizes="96px" className="object-cover" />
+                    <Image src={item.image} unoptimized={isExternalImage(item.image)} alt={item.name} fill sizes="96px" className="object-cover" />
                   </div>
                   <div className="min-w-0">
                     <h2 className="font-semibold">{item.name}</h2>

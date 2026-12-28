@@ -5,7 +5,8 @@ import {
     IsOptional,
     IsString,
     IsArray,
-    IsInt
+    IsInt,
+    MaxLength
 } from "class-validator";
 
 export class CreateSpuDTO {
@@ -16,6 +17,7 @@ export class CreateSpuDTO {
     })
     @IsString()
     @IsNotEmpty()
+    @MaxLength(100)
     name: string;
 
     @ApiPropertyOptional({
@@ -25,6 +27,7 @@ export class CreateSpuDTO {
     })
     @IsString()
     @IsOptional()
+    @MaxLength(200)
     intro?: string;
 
     @ApiProperty({

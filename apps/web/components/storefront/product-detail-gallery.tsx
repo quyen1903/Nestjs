@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn, isExternalImage } from "@/lib/utils";
 
 export function ProductDetailGallery({ images, name }: { images: string[]; name: string }) {
   const [selected, setSelected] = useState(images[0]);
@@ -11,7 +11,7 @@ export function ProductDetailGallery({ images, name }: { images: string[]; name:
   return (
     <div className="space-y-3">
       <div className="relative aspect-square overflow-hidden rounded-lg border bg-secondary">
-        <Image src={selected} alt={name} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
+        <Image src={selected} unoptimized={isExternalImage(selected)} alt={name} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
       </div>
       <div className="grid grid-cols-4 gap-3">
         {images.map((image) => (
@@ -24,7 +24,7 @@ export function ProductDetailGallery({ images, name }: { images: string[]; name:
             )}
             onClick={() => setSelected(image)}
           >
-            <Image src={image} alt="" fill sizes="120px" className="object-cover" />
+            <Image src={image} unoptimized={isExternalImage(image)} alt="" fill sizes="120px" className="object-cover" />
           </button>
         ))}
       </div>

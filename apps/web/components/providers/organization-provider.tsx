@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo, useState } from "react";
 
+import { apiConfig } from "@/api/config";
 import { mockOrganizations } from "@/api/mock-data";
 import { useAuth } from "@/hooks/use-auth";
 import type { Organization, TenantContext } from "@/types/domain";
@@ -17,25 +18,31 @@ const OrganizationContext = createContext<OrganizationContextValue | null>(null)
 
 export function OrganizationProvider({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
-  const [organizationId, setOrganizationId] = useState(
+  const sessionShopId = session?.organizationId;
+  const sessionShopName = session?.displayName;
+  // A live shop account is its own organization; the switcher only has several entries in mock mode.
+  const organizations = useMemo<Organization[]>(
     () =>
-      mockOrganizations.find((item) => item.id === session?.organizationId)?.id ??
-      mockOrganizations[0].id
+      apiConfig.mode === "live" && sessionShopId
+        ? [{ id: sessionShopId, name: sessionShopName ?? "Shop", role: "Owner" }]
+        : mockOrganizations,
+    [sessionShopId, sessionShopName]
   );
-  const organization =
-    mockOrganizations.find((item) => item.id === organizationId) ?? mockOrganizations[0];
+  const [organizationId, setOrganizationId] = useState(sessionShopId);
+  const organization = organizations.find((item) => item.id === organizationId) ?? organizations[0];
 
   const value = useMemo<OrganizationContextValue>(
     () => ({
-      organizations: mockOrganizations,
+      organizations,
       organization,
       tenant: {
         organizationId: organization.id,
-        actorType: "shop"
+        actorType: "shop",
+        accessToken: session?.accessToken
       },
       setOrganizationId
     }),
-    [organization]
+    [organization, organizations, session?.accessToken]
   );
 
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;

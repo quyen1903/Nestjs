@@ -1,3 +1,4 @@
+import { mockId, normalizeProduct } from "@/api/catalog.client";
 import { apiConfig } from "@/api/config";
 import { apiRequest } from "@/api/http";
 import {
@@ -37,17 +38,32 @@ export async function getRevenueSeries(context: TenantContext): Promise<RevenueP
 
 export async function listMerchantProducts(context: TenantContext): Promise<Product[]> {
   if (apiConfig.mode === "live") {
-    try {
-      const payload = await apiRequest<unknown[]>("/product/published/all?take=50&skip=0");
-      if (Array.isArray(payload) && payload.length > 0) {
-        // TODO: normalize and scope by backend-authenticated shop when the route response is stable.
-      }
-    } catch {
-      // Mock fallback remains tenant-scoped below.
-    }
+    const [published, drafts] = await Promise.all([
+      fetchAllMerchantProducts("/product/published/all", context.accessToken),
+      fetchAllMerchantProducts("/product/drafts/all", context.accessToken)
+    ]);
+    return [...published, ...drafts].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
-  return simulate(mockProducts.filter((product) => product.shopId === context.organizationId));
+  return simulate(
+    mockProducts
+      .filter((product) => product.shopId === context.organizationId)
+      .map((product) => ({
+        ...product,
+        brandId: mockId("brand", product.brand),
+        categoryId: mockId("cat", product.category)
+      }))
+  );
+}
+
+async function fetchAllMerchantProducts(path: string, token?: string): Promise<Product[]> {
+  const pageSize = 100;
+  const products: Product[] = [];
+  for (let skip = 0; ; skip += pageSize) {
+    const page = await apiRequest<unknown[]>(`${path}?take=${pageSize}&skip=${skip}`, { token });
+    products.push(...page.map(normalizeProduct).filter((product): product is Product => product !== null));
+    if (page.length < pageSize) return products;
+  }
 }
 
 export async function listMerchantOrders(context: TenantContext): Promise<Order[]> {
@@ -89,46 +105,51 @@ export type ProductMutationInput = {
   isPublished: boolean;
 };
 
-export async function createMerchantProduct(
-  context: TenantContext,
-  input: ProductMutationInput
-): Promise<Product> {
+export async function createMerchantProduct(context: TenantContext, input: ProductMutationInput): Promise<void> {
   if (apiConfig.mode === "live") {
-    try {
-      await apiRequest("/product/create_product", {
-        method: "POST",
-        body: toBackendProductPayload(input)
-      });
-    } catch {
-      // TODO: require a live shop session token before enabling production product creation.
-    }
+    await apiRequest("/product/create_product", {
+      method: "POST",
+      token: context.accessToken,
+      body: toBackendProductPayload(input)
+    });
+    return;
   }
 
-  return simulate(toMockProduct(context.organizationId, input));
+  await simulate(toMockProduct(context.organizationId, input));
 }
 
 export async function updateMerchantProduct(
   context: TenantContext,
-  productId: string,
+  current: Product,
   input: ProductMutationInput
-): Promise<Product> {
+): Promise<void> {
   if (apiConfig.mode === "live") {
-    try {
-      await apiRequest(`/product/${productId}`, {
-        method: "PATCH",
-        body: {
-          name: input.name,
-          intro: input.intro,
-          price: input.price,
-          stock: input.stock
-        }
+    await apiRequest(`/product/${current.id}`, {
+      method: "PATCH",
+      token: context.accessToken,
+      body: {
+        name: input.name,
+        intro: input.intro,
+        content: input.description,
+        brandId: input.brandId,
+        brandName: input.brand,
+        categoryId: input.categoryId,
+        price: input.price,
+        // Orders may have changed the stock since the form was opened, so send it only when edited.
+        ...(input.stock !== current.stockEstimate && { stock: input.stock }),
+        ...(input.image !== current.images[0] && { image: input.image, images: [input.image] })
+      }
+    });
+    if (input.isPublished !== current.isPublished) {
+      await apiRequest(`/product/${input.isPublished ? "publish" : "unpublish"}/${current.id}`, {
+        method: "POST",
+        token: context.accessToken
       });
-    } catch {
-      // TODO: wire backend error display after update route response shape is stable.
     }
+    return;
   }
 
-  return simulate(toMockProduct(context.organizationId, input, productId));
+  await simulate(toMockProduct(context.organizationId, input, current.id));
 }
 
 function toBackendProductPayload(input: ProductMutationInput) {
@@ -138,20 +159,21 @@ function toBackendProductPayload(input: ProductMutationInput) {
       intro: input.intro,
       brandId: input.brandId,
       categoryId: input.categoryId,
-      images: input.image ? [input.image] : [],
+      images: [input.image],
       content: input.description,
       isMarketable: input.isPublished,
       status: input.isPublished ? 1 : 0
     },
     sku: {
       name: `${input.name} - Standard`,
-      price: Math.round(input.price * 100),
+      price: input.price,
       stock: input.stock,
       image: input.image,
-      images: input.image ? [input.image] : [],
+      images: [input.image],
       brandName: input.brand,
       attributes: "{}",
-      status: input.isPublished ? 1 : 0
+      // The product's own status decides visibility; an inactive SKU could never be bought after publishing.
+      status: 1
     }
   };
 }

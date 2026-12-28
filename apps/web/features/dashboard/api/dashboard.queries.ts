@@ -16,7 +16,7 @@ import {
   type ProductMutationInput
 } from "@/api/dashboard.client";
 import { queryKeys } from "@/api/query-keys";
-import type { MerchantSettings, TenantContext } from "@/types/domain";
+import type { MerchantSettings, Product, TenantContext } from "@/types/domain";
 
 export function useDashboardSummary(context: TenantContext) {
   return useQuery({
@@ -73,16 +73,20 @@ export function useCreateMerchantProduct(context: TenantContext) {
     mutationFn: (input: ProductMutationInput) => createMerchantProduct(context, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.merchantProducts(context.organizationId) });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
     }
   });
 }
 
-export function useUpdateMerchantProduct(context: TenantContext, productId: string) {
+export function useUpdateMerchantProduct(context: TenantContext) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: ProductMutationInput) => updateMerchantProduct(context, productId, input),
-    onSuccess: () => {
+    mutationFn: ({ current, input }: { current: Product; input: ProductMutationInput }) =>
+      updateMerchantProduct(context, current, input),
+    // Settled, not success: the details can be saved even when the publish step fails.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.merchantProducts(context.organizationId) });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
     }
   });
 }

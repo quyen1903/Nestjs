@@ -11,6 +11,7 @@ import {
   useMerchantProducts,
   useUpdateMerchantProduct
 } from "@/features/dashboard/api/dashboard.queries";
+import { useBrands, useCategories } from "@/features/products/api/product.queries";
 import type { ProductFormValues } from "@/features/products/schemas/product.schema";
 import { useOrganization } from "@/hooks/use-organization";
 
@@ -24,15 +25,29 @@ export function ProductEditorPage({ mode, productId }: ProductEditorPageProps) {
   const { tenant } = useOrganization();
   const products = useMerchantProducts(tenant);
   const createProduct = useCreateMerchantProduct(tenant);
-  const updateProduct = useUpdateMerchantProduct(tenant, productId ?? "");
+  const updateProduct = useUpdateMerchantProduct(tenant);
+  const brands = useBrands();
+  const categories = useCategories();
   const product = products.data?.find((item) => item.id === productId);
 
-  if (mode === "edit" && products.isLoading) {
-    return <LoadingState label="Loading product" />;
+  if (brands.isLoading || categories.isLoading || (mode === "edit" && products.isLoading)) {
+    return <LoadingState label="Loading product form" />;
   }
 
   if (mode === "edit" && products.isError) {
     return <ErrorState onRetry={() => void products.refetch()} />;
+  }
+
+  if (!brands.data || !categories.data) {
+    return (
+      <ErrorState
+        description="Brands and categories could not be loaded."
+        onRetry={() => {
+          void brands.refetch();
+          void categories.refetch();
+        }}
+      />
+    );
   }
 
   if (mode === "edit" && !product) {
@@ -44,9 +59,9 @@ export function ProductEditorPage({ mode, productId }: ProductEditorPageProps) {
         name: product.name,
         intro: product.intro,
         description: product.description,
-        brandId: "brand-demo",
+        brandId: product.brandId ?? "",
         brand: product.brand,
-        categoryId: "cat-demo",
+        categoryId: product.categoryId ?? "",
         category: product.category,
         price: product.price,
         stock: product.stockEstimate,
@@ -54,6 +69,7 @@ export function ProductEditorPage({ mode, productId }: ProductEditorPageProps) {
         isPublished: product.isPublished
       }
     : undefined;
+  const saveError = createProduct.error ?? updateProduct.error;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -65,18 +81,20 @@ export function ProductEditorPage({ mode, productId }: ProductEditorPageProps) {
       </div>
       <ProductForm
         title={mode === "create" ? "Create Product" : "Product Details"}
+        brands={brands.data}
+        categories={categories.data}
         defaultValues={defaultValues}
         isPending={createProduct.isPending || updateProduct.isPending}
         onSubmit={(values: ProductFormValues) => {
-          const mutation = mode === "create" ? createProduct : updateProduct;
-          mutation.mutate(values, {
-            onSuccess: () => router.push("/dashboard/products")
-          });
+          const onSuccess = () => router.push("/dashboard/products");
+          if (product) {
+            updateProduct.mutate({ current: product, input: values }, { onSuccess });
+          } else {
+            createProduct.mutate(values, { onSuccess });
+          }
         }}
       />
-      {createProduct.isError || updateProduct.isError ? (
-        <ErrorState title="Save failed" description="The product was not accepted by the API layer." />
-      ) : null}
+      {saveError ? <ErrorState title="Save failed" description={saveError.message} /> : null}
     </div>
   );
 }

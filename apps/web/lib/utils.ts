@@ -36,3 +36,8 @@ export function getInitials(value: string) {
     .map((part) => part[0]?.toUpperCase())
     .join("");
 }
+
+/** next/image throws for hosts missing from next.config; shops may use any image host, so skip the optimizer there. */
+export function isExternalImage(src: string): boolean {
+  return !src.startsWith("/") && !src.startsWith("https://images.unsplash.com/");
+}

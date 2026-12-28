@@ -9,11 +9,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { productFormSchema, type ProductFormValues } from "@/features/products/schemas/product.schema";
+import type { Brand, Category } from "@/types/domain";
 
 type ProductFormProps = {
   title: string;
+  brands: Brand[];
+  categories: Category[];
   defaultValues?: Partial<ProductFormValues>;
   isPending?: boolean;
   onSubmit: (values: ProductFormValues) => void;
@@ -23,10 +27,10 @@ const fallbackDefaults: ProductFormValues = {
   name: "",
   intro: "",
   description: "",
-  brandId: "brand-demo",
+  brandId: "",
   brand: "",
-  categoryId: "cat-workspace",
-  category: "Workspace",
+  categoryId: "",
+  category: "",
   price: 1,
   stock: 0,
   image: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1400&q=82",
@@ -35,7 +39,7 @@ const fallbackDefaults: ProductFormValues = {
 
 type ProductFormInput = z.input<typeof productFormSchema>;
 
-export function ProductForm({ title, defaultValues, isPending, onSubmit }: ProductFormProps) {
+export function ProductForm({ title, brands, categories, defaultValues, isPending, onSubmit }: ProductFormProps) {
   const form = useForm<ProductFormInput, unknown, ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     defaultValues: { ...fallbackDefaults, ...defaultValues }
@@ -48,14 +52,9 @@ export function ProductForm({ title, defaultValues, isPending, onSubmit }: Produ
       </CardHeader>
       <CardContent>
         <form className="grid gap-5" onSubmit={form.handleSubmit(onSubmit)}>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Field label="Product name" error={form.formState.errors.name?.message}>
-              <Input {...form.register("name")} />
-            </Field>
-            <Field label="Brand" error={form.formState.errors.brand?.message}>
-              <Input {...form.register("brand")} />
-            </Field>
-          </div>
+          <Field label="Product name" error={form.formState.errors.name?.message}>
+            <Input {...form.register("name")} />
+          </Field>
           <Field label="Intro" error={form.formState.errors.intro?.message}>
             <Input {...form.register("intro")} />
           </Field>
@@ -63,19 +62,44 @@ export function ProductForm({ title, defaultValues, isPending, onSubmit }: Produ
             <Textarea {...form.register("description")} />
           </Field>
           <div className="grid gap-4 lg:grid-cols-2">
-            <Field label="Brand ID" error={form.formState.errors.brandId?.message}>
-              <Input {...form.register("brandId")} />
+            <Field label="Brand" error={form.formState.errors.brandId?.message}>
+              <Controller
+                control={form.control}
+                name="brandId"
+                render={({ field }) => (
+                  <OptionSelect
+                    label="Brand"
+                    options={brands}
+                    value={field.value}
+                    onChange={(option) => {
+                      field.onChange(option.id);
+                      form.setValue("brand", option.name);
+                    }}
+                  />
+                )}
+              />
             </Field>
-            <Field label="Category ID" error={form.formState.errors.categoryId?.message}>
-              <Input {...form.register("categoryId")} />
+            <Field label="Category" error={form.formState.errors.categoryId?.message}>
+              <Controller
+                control={form.control}
+                name="categoryId"
+                render={({ field }) => (
+                  <OptionSelect
+                    label="Category"
+                    options={categories}
+                    value={field.value}
+                    onChange={(option) => {
+                      field.onChange(option.id);
+                      form.setValue("category", option.name);
+                    }}
+                  />
+                )}
+              />
             </Field>
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Field label="Category" error={form.formState.errors.category?.message}>
-              <Input {...form.register("category")} />
-            </Field>
-            <Field label="Price" error={form.formState.errors.price?.message}>
-              <Input type="number" min={0} step="0.01" {...form.register("price")} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Field label="Price (USD)" error={form.formState.errors.price?.message}>
+              <Input type="number" min={1} step="1" {...form.register("price")} />
             </Field>
             <Field label="Stock" error={form.formState.errors.stock?.message}>
               <Input type="number" min={0} step="1" {...form.register("stock")} />
@@ -100,6 +124,39 @@ export function ProductForm({ title, defaultValues, isPending, onSubmit }: Produ
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+function OptionSelect({
+  label,
+  options,
+  value,
+  onChange
+}: {
+  label: string;
+  options: { id: string; name: string }[];
+  value: string;
+  onChange: (option: { id: string; name: string }) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(id) => {
+        const option = options.find((item) => item.id === id);
+        if (option) onChange(option);
+      }}
+    >
+      <SelectTrigger aria-label={label}>
+        <SelectValue placeholder={`Choose a ${label.toLowerCase()}`} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.id} value={option.id}>
+            {option.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

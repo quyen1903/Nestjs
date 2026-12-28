@@ -1,11 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { 
     IsNotEmpty,
-    IsNumber,
     IsOptional,
     IsString,
     IsArray,
-    IsInt
+    IsInt,
+    MaxLength,
+    Min
 } from "class-validator";
 
 export class CreateSkuDTO {
@@ -16,16 +17,17 @@ export class CreateSkuDTO {
     })
     @IsString()
     @IsNotEmpty()
+    @MaxLength(200)
     name: string;
 
     @ApiProperty({
-        description: 'SKU price in cents or smallest currency unit',
-        example: 129900,
+        description: 'SKU price in whole US dollars. PaymentService converts it to cents for Stripe',
+        example: 1299,
         type: Number,
-        minimum: 0
+        minimum: 1
     })
-    @IsNumber()
-    @IsNotEmpty()
+    @IsInt()
+    @Min(1)
     price: number;
 
     @ApiPropertyOptional({
@@ -35,7 +37,8 @@ export class CreateSkuDTO {
         minimum: 0
     })
     @IsOptional()
-    @IsNumber()
+    @IsInt()
+    @Min(0)
     stock?: number;
 
     @ApiPropertyOptional({
@@ -45,6 +48,7 @@ export class CreateSkuDTO {
     })
     @IsString()
     @IsOptional()
+    @MaxLength(200)
     image?: string;
 
     @ApiPropertyOptional({

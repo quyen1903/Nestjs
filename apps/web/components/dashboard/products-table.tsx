@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, isExternalImage } from "@/lib/utils";
 import type { Product } from "@/types/domain";
 
 const columns: ColumnDef<Product>[] = [
@@ -24,7 +24,7 @@ const columns: ColumnDef<Product>[] = [
     cell: ({ row }) => (
       <div className="flex min-w-[260px] items-center gap-3">
         <div className="relative size-12 overflow-hidden rounded-md bg-secondary">
-          <Image src={row.original.images[0]} alt="" fill sizes="48px" className="object-cover" />
+          <Image src={row.original.images[0]} unoptimized={isExternalImage(row.original.images[0])} alt="" fill sizes="48px" className="object-cover" />
         </div>
         <div className="min-w-0">
           <p className="truncate font-medium">{row.original.name}</p>

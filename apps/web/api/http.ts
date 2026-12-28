@@ -46,9 +46,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!response.ok) {
     const message =
-      (Array.isArray(payload?.message) ? payload.message.join(", ") : payload?.message) ??
-      payload?.error ??
-      response.statusText;
+      errorMessage(payload?.message) ?? errorMessage(payload?.error) ?? (response.statusText || "Request failed");
     throw new ApiError(message, response.status, payload?.code);
   }
 
@@ -62,6 +60,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return payload.data as T;
   }
   return payload as T;
+}
+
+/** Validation errors nest the messages one level deeper: { message: { message: string[] } }. */
+function errorMessage(value: unknown): string | undefined {
+  if (typeof value === "string") return value || undefined;
+  if (Array.isArray(value)) return value.join(", ") || undefined;
+  if (value && typeof value === "object" && "message" in value) return errorMessage(value.message);
+  return undefined;
 }
 
 function safeJson<T>(value: string): T | null {
