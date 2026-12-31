@@ -1,7 +1,6 @@
 import { apiConfig } from "@/api/config";
-import { apiRequest } from "@/api/http";
 import { mockCart } from "@/api/mock-data";
-import type { AuthSession, CheckoutReview, Order } from "@/types/domain";
+import type { Cart, CheckoutReview, Order } from "@/types/domain";
 
 export type CheckoutInput = {
   fullName: string;
@@ -14,35 +13,20 @@ export type CheckoutInput = {
   paymentMethod: "placeholder";
 };
 
-export async function reviewCheckout(): Promise<CheckoutReview> {
-  if (apiConfig.mode === "live") {
-    // TODO: map the backend CheckoutDTO once checkout no longer requires client-supplied userId.
-  }
-
+export async function reviewCheckout(cart: Cart): Promise<CheckoutReview> {
   return simulate({
-    cartId: mockCart.id,
-    items: mockCart.items,
-    totals: mockCart.totals,
+    cartId: cart.id,
+    items: cart.items,
+    totals: cart.totals,
     warnings: ["Final price, discount, tax, shipping, inventory, and order placement require backend confirmation."],
     paymentPlaceholder: true
   });
 }
 
-export async function submitCheckout(input: CheckoutInput, session: AuthSession | null): Promise<Order> {
-  if (apiConfig.mode === "live" && session?.accessToken) {
-    try {
-      await apiRequest("/checkout/create_order", {
-        method: "POST",
-        token: session.accessToken,
-        body: {
-          cartId: mockCart.id,
-          userId: session.actorId,
-          shopOrderIds: buildShopOrderIds()
-        }
-      });
-    } catch {
-      // TODO: block mock order creation when live payment/order APIs are contract-stable.
-    }
+export async function submitCheckout(input: CheckoutInput): Promise<Order> {
+  if (apiConfig.mode === "live") {
+    // TODO: call POST /checkout/create_order once payment is wired; it reserves stock and empties the cart.
+    throw new Error("Online ordering is not available yet. Your cart has not changed.");
   }
 
   return simulate({
@@ -57,21 +41,6 @@ export async function submitCheckout(input: CheckoutInput, session: AuthSession 
     createdAt: new Date().toISOString(),
     fulfillment: "Unfulfilled"
   });
-}
-
-function buildShopOrderIds() {
-  const groups = new Map<string, { shopId: string; shopDiscounts: never[]; itemProducts: unknown[] }>();
-  mockCart.items.forEach((item) => {
-    if (!groups.has(item.shopId)) {
-      groups.set(item.shopId, { shopId: item.shopId, shopDiscounts: [], itemProducts: [] });
-    }
-    groups.get(item.shopId)?.itemProducts.push({
-      price: item.unitPrice,
-      quantity: item.quantity,
-      productId: item.productId
-    });
-  });
-  return Array.from(groups.values());
 }
 
 function simulate<T>(value: T): Promise<T> {

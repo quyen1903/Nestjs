@@ -94,28 +94,6 @@ export class CartService {
     return countProduct;
   }
 
-  private async reactivateCartProduct(
-    tx: TxClient,
-    cartProductId: string,
-    product: ServerCartProduct,
-  ) {
-    await tx.$executeRaw`
-      UPDATE cart_products
-      SET
-        "cart_product_shopId" = ${product.shopId},
-        cart_product_name = ${product.name},
-        cart_product_price = ${product.price},
-        cart_product_quantity = ${product.quantity},
-        is_active = true,
-        updated_at = ${BigInt(Date.now())}
-      WHERE id = ${cartProductId}
-    `;
-
-    return tx.cartProduct.findUnique({
-      where: { id: cartProductId },
-    });
-  }
-
   async addToCart(userId: string, product: CreateProductDTO) {
     const serverProduct = await this.getServerCartProduct(product);
 
@@ -132,20 +110,15 @@ export class CartService {
       });
 
       const cartProduct = existingItem
-        ? existingItem.isActive
-          ? await tx.cartProduct.update({
+        ? await tx.cartProduct.update({
             where: { id: existingItem.id },
             data: {
               shopId: serverProduct.shopId,
               name: serverProduct.name,
               price: serverProduct.price,
-              quantity: existingItem.isActive
-                ? { increment: serverProduct.quantity }
-                : serverProduct.quantity,
-              isActive: true,
+              quantity: { increment: serverProduct.quantity },
             },
           })
-          : await this.reactivateCartProduct(tx, existingItem.id, serverProduct)
         : await tx.cartProduct.create({
             data: {
               productId: serverProduct.productId,
@@ -256,14 +229,59 @@ export class CartService {
     const cart = await this.getCartByUserId(userId);
     if (!cart) return [];
 
-    return this.prismaService.cartProduct.findMany({
+    const items = await this.prismaService.cartProduct.findMany({
       where: {
         cartId: cart.id,
         isActive: true,
       },
-      orderBy: {
-        createdAt: 'desc',
+      // The id keeps the order stable for rows that share a timestamp.
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    });
+    if (items.length === 0) return [];
+
+    const skus = await this.prismaService.sku.findMany({
+      where: { id: { in: items.map((item) => item.productId) } },
+      select: {
+        id: true,
+        price: true,
+        stock: true,
+        status: true,
+        image: true,
+        images: true,
+        inventory: { select: { inventoryStock: true } },
+        spu: {
+          select: {
+            id: true,
+            name: true,
+            images: true,
+            isMarketable: true,
+            status: true,
+          },
+        },
       },
+    });
+    const skuById = new Map(skus.map((sku) => [sku.id, sku]));
+
+    return items.map((item) => {
+      const sku = skuById.get(item.productId);
+      const isAvailable =
+        sku?.status === 1 &&
+        sku.spu?.status === 1 &&
+        sku.spu.isMarketable === true;
+
+      return {
+        ...item,
+        // Checkout charges the current price, not the one stored when the item was added.
+        price: isAvailable ? sku.price : item.price,
+        spuId: sku?.spu?.id ?? null,
+        productName: sku?.spu?.name ?? item.name,
+        image: sku?.image ?? sku?.images[0] ?? sku?.spu?.images[0] ?? null,
+        // Checkout requires both the SKU stock and the inventory row to cover the quantity.
+        stock: isAvailable
+          ? Math.min(sku.stock ?? 0, sku.inventory?.inventoryStock ?? 0)
+          : 0,
+        isAvailable,
+      };
     });
   }
 

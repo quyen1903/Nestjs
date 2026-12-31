@@ -13,9 +13,15 @@ export function CheckoutSummary({ totals }: { totals: CartTotals }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <Line label="Subtotal" value={totals.subtotal} currency={totals.currency} />
-        <Line label="Discount" value={-totals.discount} currency={totals.currency} />
-        <Line label="Shipping estimate" value={totals.shippingEstimate} currency={totals.currency} />
-        <Line label="Tax estimate" value={totals.taxEstimate} currency={totals.currency} />
+        {totals.discount !== undefined ? (
+          <Line label="Discount" value={-totals.discount} currency={totals.currency} />
+        ) : null}
+        {totals.shippingEstimate !== undefined ? (
+          <Line label="Shipping estimate" value={totals.shippingEstimate} currency={totals.currency} />
+        ) : null}
+        {totals.taxEstimate !== undefined ? (
+          <Line label="Tax estimate" value={totals.taxEstimate} currency={totals.currency} />
+        ) : null}
         <Separator />
         <Line label="Estimated total" value={totals.totalEstimate} currency={totals.currency} strong />
         <div className="flex gap-2 rounded-md bg-secondary p-3 text-xs text-muted-foreground">

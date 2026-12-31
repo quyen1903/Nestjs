@@ -24,6 +24,17 @@ Web and API must therefore be served from the same site.
 UI components do not import mock data directly. Data flows through typed clients
 in `api/`, then through TanStack Query hooks in `features/*/api`.
 
+## Cart
+
+In live mode the cart comes from `/cart` and belongs to a customer (`USER`)
+account. Guests are sent to login and then back to the page they were on; shop
+accounts cannot shop. Cart items are identified by SKU id, and the API reads
+name, price, and shop from its own data. Checkout does not place live orders yet.
+Quantity clicks are merged: only the last quantity is sent, 400 ms after the
+last click or when the page is left.
+
+## Organization Context
+
 Dashboard requests carry an organization context through the API layer. The
 frontend context is a routing and UX guard only; backend authorization remains
 the source of truth.

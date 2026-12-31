@@ -1,20 +1,20 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 
 import { reviewCheckout, submitCheckout, type CheckoutInput } from "@/api/checkout.client";
 import { queryKeys } from "@/api/query-keys";
-import type { AuthSession } from "@/types/domain";
+import type { Cart } from "@/types/domain";
 
-export function useCheckoutReview() {
+export function useCheckoutReview(cart?: Cart) {
   return useQuery({
-    queryKey: queryKeys.checkoutReview,
-    queryFn: reviewCheckout
+    queryKey: queryKeys.checkoutReview(cart),
+    queryFn: cart ? () => reviewCheckout(cart) : skipToken
   });
 }
 
-export function useSubmitCheckout(session: AuthSession | null) {
+export function useSubmitCheckout() {
   return useMutation({
-    mutationFn: (input: CheckoutInput) => submitCheckout(input, session)
+    mutationFn: (input: CheckoutInput) => submitCheckout(input)
   });
 }

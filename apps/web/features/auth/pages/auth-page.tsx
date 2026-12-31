@@ -30,7 +30,8 @@ const googleErrors: Record<string, string> = {
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") ?? "/dashboard";
+  const next = safeNextPath(params.get("next"));
+  const isShopping = next !== null && !next.startsWith("/dashboard");
   const googleError = googleErrors[params.get("error") ?? ""];
   const { signIn, signUp } = useAuth();
   const isRegister = mode === "register";
@@ -40,7 +41,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     defaultValues: {
       email: "",
       password: "",
-      role: "shop",
+      role: isShopping ? "user" : "shop",
       name: "",
       businessName: "",
       businessType: "Retail"
@@ -67,7 +68,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                   } else {
                     await signIn(values as LoginValues);
                   }
-                  router.push(role === "shop" ? next : "/account");
+                  router.push(role === "shop" ? (next ?? "/dashboard") : isShopping ? next : "/account");
                 } catch {
                   form.setError("root", { message: "Authentication failed." });
                 }
@@ -122,7 +123,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               ) : null}
               <p className="text-center text-sm text-muted-foreground">
                 {isRegister ? "Already have an account?" : "Need an account?"}{" "}
-                <Link className="font-medium text-primary" href={isRegister ? "/login" : "/register"}>
+                <Link className="font-medium text-primary" href={`${isRegister ? "/login" : "/register"}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>
                   {isRegister ? "Login" : "Register"}
                 </Link>
               </p>
@@ -132,6 +133,13 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       </main>
     </div>
   );
+}
+
+/** Accepts only paths on this site, so a crafted link cannot send people elsewhere after login. */
+function safeNextPath(next: string | null): string | null {
+  const origin = "http://same-site.invalid";
+  if (!next?.startsWith("/") || !URL.canParse(next, origin)) return null;
+  return new URL(next, origin).origin === origin ? next : null;
 }
 
 function Field({

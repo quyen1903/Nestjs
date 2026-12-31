@@ -22,15 +22,14 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCart } from "@/features/cart/api/cart.queries";
+import { CartAccessNotice } from "@/features/cart/components/cart-access-notice";
 import { useCheckoutReview, useSubmitCheckout } from "@/features/checkout/api/checkout.queries";
 import { checkoutSchema, type CheckoutValues } from "@/features/checkout/schemas/checkout.schema";
-import { useAuth } from "@/hooks/use-auth";
 
 export function CheckoutPage() {
-  const { session } = useAuth();
   const cart = useCart();
-  const review = useCheckoutReview();
-  const submitCheckout = useSubmitCheckout(session);
+  const review = useCheckoutReview(cart.data);
+  const submitCheckout = useSubmitCheckout();
   const form = useForm<CheckoutValues>({
     resolver: zodResolver(checkoutSchema),
     defaultValues: {
@@ -54,6 +53,7 @@ export function CheckoutPage() {
           <h1 className="text-3xl font-semibold tracking-normal">Confirm delivery details</h1>
         </div>
 
+        <CartAccessNotice />
         {cart.isLoading || review.isLoading ? <LoadingState label="Reviewing cart" /> : null}
         {cart.isError || review.isError ? <ErrorState onRetry={() => void Promise.all([cart.refetch(), review.refetch()])} /> : null}
         {cart.data && cart.data.items.length === 0 ? (
@@ -127,7 +127,7 @@ export function CheckoutPage() {
                     </div>
                   ) : null}
                   {submitCheckout.isError ? (
-                    <ErrorState title="Checkout failed" description="The backend did not confirm checkout." />
+                    <ErrorState title="Checkout failed" description={submitCheckout.error.message} />
                   ) : null}
                 </form>
               </CardContent>

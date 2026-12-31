@@ -95,6 +95,8 @@ export type ProductFilters = {
 export type CartItem = {
   id: string;
   productId: string;
+  /** Missing when the product no longer exists. */
+  productSlug?: string;
   variantId: string;
   shopId: string;
   name: string;
@@ -103,13 +105,16 @@ export type CartItem = {
   unitPrice: number;
   quantity: number;
   currency: string;
+  stock: number;
+  isAvailable: boolean;
 };
 
 export type CartTotals = {
   subtotal: number;
-  discount: number;
-  taxEstimate: number;
-  shippingEstimate: number;
+  /** Missing until the backend can quote them. */
+  discount?: number;
+  taxEstimate?: number;
+  shippingEstimate?: number;
   totalEstimate: number;
   currency: string;
   estimateOnly: true;

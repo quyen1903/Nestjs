@@ -8,10 +8,6 @@ export class CreateCommentDTO {
 
     @IsString()
     @IsNotEmpty()
-    commentUserId: string;
-
-    @IsString()
-    @IsNotEmpty()
     commentContent: string;
 
     @IsString()

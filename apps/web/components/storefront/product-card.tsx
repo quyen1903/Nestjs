@@ -2,18 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ShoppingCart, Star } from "lucide-react";
+import { Check, ShoppingCart, Star } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useAddCartItem } from "@/features/cart/api/cart.queries";
-import { useAuth } from "@/hooks/use-auth";
+import { useAddToCart } from "@/features/cart/api/cart.queries";
 import { formatCurrency, isExternalImage } from "@/lib/utils";
 import type { Product } from "@/types/domain";
 
 export function ProductCard({ product }: { product: Product }) {
-  const { session } = useAuth();
-  const addToCart = useAddCartItem(session);
+  const addToCart = useAddToCart();
   const variant = product.variants[0];
 
   return (
@@ -63,18 +61,27 @@ export function ProductCard({ product }: { product: Product }) {
           <Button
             size="icon"
             aria-label={`Add ${product.name} to cart`}
-            disabled={product.stockStatus === "out_of_stock" || addToCart.isPending}
+            disabled={!variant || product.stockStatus === "out_of_stock" || addToCart.isPending}
             onClick={() =>
-              addToCart.mutate({
+              addToCart.add({
                 productId: product.id,
-                variantId: variant?.id,
+                variantId: variant.id,
                 quantity: 1
               })
             }
           >
-            <ShoppingCart className="size-4" />
+            {addToCart.isAdded ? <Check className="size-4" /> : <ShoppingCart className="size-4" />}
           </Button>
         </div>
+        {addToCart.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {addToCart.error}
+          </p>
+        ) : addToCart.isAdded ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Added to cart
+          </p>
+        ) : null}
       </div>
     </article>
   );

@@ -472,9 +472,14 @@ export class ProductService {
                 skus: {
                     where: { isActive: true },
                     select: {
+                        id: true, // the cart is keyed by SKU
+                        name: true,
                         price: true, // productPrice equivalent
-                        status: true
+                        stock: true,
+                        status: true,
+                        inventory: { select: { inventoryStock: true } }
                     },
+                    orderBy: SKU_ORDER,
                     take: 1
                 },
                 brand: {
@@ -499,7 +504,8 @@ export class ProductService {
             include: {
                 skus: {
                     where: { isActive: true },
-                    include: { inventory: true }
+                    include: { inventory: true },
+                    orderBy: SKU_ORDER
                 },
                 brand: true,
                 category: true,

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ShieldCheck, ShoppingCart, Star } from "lucide-react";
+import { useState } from "react";
 
 import { MarketingNavbar } from "@/components/layout/marketing-navbar";
 import { EmptyState } from "@/components/state/empty-state";
@@ -12,15 +13,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAddCartItem } from "@/features/cart/api/cart.queries";
+import { useAddToCart } from "@/features/cart/api/cart.queries";
+import { QuantityStepper } from "@/features/cart/components/quantity-stepper";
 import { useProduct } from "@/features/products/api/product.queries";
-import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/utils";
 
 export function ProductDetailPage({ slug }: { slug: string }) {
-  const { session } = useAuth();
   const product = useProduct(slug);
-  const addToCart = useAddCartItem(session);
+  const addToCart = useAddToCart();
+  const [quantity, setQuantity] = useState(1);
 
   if (product.isLoading) {
     return (
@@ -89,19 +90,31 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </p>
             ) : null}
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            {current.stockStatus !== "out_of_stock" ? (
+              <QuantityStepper value={quantity} max={current.stockEstimate} onChange={setQuantity} />
+            ) : null}
             <Button
               size="lg"
-              disabled={current.stockStatus === "out_of_stock" || addToCart.isPending}
-              onClick={() => addToCart.mutate({ productId: current.id, variantId: variant?.id, quantity: 1 })}
+              disabled={!variant || current.stockStatus === "out_of_stock" || addToCart.isPending}
+              onClick={() => addToCart.add({ productId: current.id, variantId: variant.id, quantity })}
             >
               <ShoppingCart className="size-4" />
-              Add to cart
+              {current.stockStatus === "out_of_stock" ? "Out of stock" : "Add to cart"}
             </Button>
             <Button asChild variant="outline" size="lg">
-              <Link href="/checkout">Checkout</Link>
+              <Link href="/cart">View cart</Link>
             </Button>
           </div>
+          {addToCart.error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {addToCart.error}
+            </p>
+          ) : addToCart.isAdded ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Added to cart
+            </p>
+          ) : null}
           <div className="flex gap-2 rounded-lg border bg-secondary/50 p-4 text-sm text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
             Cart totals and availability are display estimates until the backend confirms checkout.

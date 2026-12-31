@@ -4,10 +4,12 @@ import Link from "next/link";
 import { BarChart3, ShoppingBag } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useCartCount } from "@/features/cart/api/cart.queries";
 import { useAuth } from "@/hooks/use-auth";
 
 export function MarketingNavbar() {
   const { session } = useAuth();
+  const cartCount = useCartCount();
   const accountHref =
     session?.role === "SHOP" || session?.role === "ADMIN" ? "/dashboard" : "/account";
 
@@ -41,6 +43,7 @@ export function MarketingNavbar() {
             <Link href="/cart">
               <ShoppingBag className="size-4" />
               Cart
+              {cartCount > 0 ? <span aria-label={`${cartCount} items`}>({cartCount})</span> : null}
             </Link>
           </Button>
           <Button asChild variant="outline" size="icon" className="hidden md:inline-flex" aria-label="Open dashboard">

@@ -5,15 +5,14 @@ import { Search, ShoppingCart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { useCart } from "@/features/cart/api/cart.queries";
+import { useCartCount } from "@/features/cart/api/cart.queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function StorefrontHeader() {
   const router = useRouter();
-  const { data: cart } = useCart();
+  const count = useCartCount();
   const [query, setQuery] = useState("");
-  const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
   return (
     <section className="border-b bg-secondary/40">
@@ -46,7 +45,7 @@ export function StorefrontHeader() {
               <ShoppingCart className="size-4" />
               <span className="hidden sm:inline">Cart</span>
               {count > 0 ? (
-                <span className="absolute -right-2 -top-2 grid size-5 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center px-1 rounded-full bg-accent text-xs font-semibold text-accent-foreground">
                   {count}
                 </span>
               ) : null}

@@ -17,7 +17,7 @@ export class CommentService {
     /**
      * Creates a comment using closure table model with transaction
      */
-    async createComment({commentProductId, commentUserId, commentContent, commentParentId = null}: CreateCommentDTO){
+    async createComment(authorId: string, {commentProductId, commentContent, commentParentId = null}: CreateCommentDTO){
         
         // Verify product exists (outside transaction - read-only)
         const foundProduct = await this.productService.findProduct(commentProductId);
@@ -40,7 +40,7 @@ export class CommentService {
             const comment = await tx.comment.create({
                 data: {
                     content: commentContent,
-                    authorId: commentUserId,
+                    authorId,
                     spuId: commentProductId,
                     targetType: 'PRODUCT',
                     targetId: commentProductId,
@@ -106,49 +106,39 @@ export class CommentService {
     }
 
     /**
-     * Soft delete with transaction
+     * Soft deletes the author's comment together with all replies below it
      */
-    async deleteComments(deleted: DeleteCommentDTO){
+    async deleteComments(authorId: string, deleted: DeleteCommentDTO){
         // Verify product exists (outside transaction - read-only)
         const foundProduct = await this.productService.findProduct(deleted.commentProductId);
         if (!foundProduct) throw new NotFoundException('Product not found');
         
         // Verify comment exists (outside transaction - read-only)
         const comment = await this.prismaService.comment.findUnique({
-            where: { id: deleted.id, isActive: true }
+            where: { id: deleted.id, authorId, spuId: deleted.commentProductId, isActive: true }
         });
         if (!comment) throw new NotFoundException('Comment not found');
 
         // Use transaction for all write operations
         return await this.prismaService.$transaction(async (tx) => {
-            // 1. Get all descendants (children) that will also be soft deleted
-            const descendants = await tx.comment.findMany({
-                where: {
-                    ancestors: {
-                        some: { ancestorId: deleted.id }
-                    },
-                    isActive: true,
-                    id: { not: deleted.id } // Don't include self
-                }
-            });
+            const softDelete = {
+                isActive: false,
+                isDeleted: true,
+                content: '[deleted]' // Clear sensitive content
+            };
 
-            // 2. Soft delete the comment and all its descendants
-            await tx.comment.updateMany({
-                where: {
-                    OR: [
-                        { id: deleted.id },
-                        {
-                            ancestors: {
-                                some: { ancestorId: deleted.id }
-                            }
-                        }
-                    ]
-                },
-                data: {
-                    isActive: false,
-                    isDeleted: true,
-                    content: '[deleted]' // Clear sensitive content
-                }
+            // 1. Soft delete the comment. A repeated request finds no active row and stops here,
+            //    so the parent's reply count is only reduced once.
+            const removed = await tx.comment.updateMany({
+                where: { id: deleted.id, authorId },
+                data: softDelete
+            });
+            if (removed.count === 0) throw new NotFoundException('Comment not found');
+
+            // 2. Soft delete all replies below it
+            const descendants = await tx.comment.updateMany({
+                where: { ancestors: { some: { ancestorId: deleted.id } } },
+                data: softDelete
             });
 
             // 3. Update parent's reply count if this wasn't a root comment
@@ -163,16 +153,14 @@ export class CommentService {
                 await tx.comment.update({
                     where: { id: parentRelation.ancestorId },
                     data: { 
-                        repliesCount: { 
-                            decrement: descendants.length + 1 // +1 for the comment itself
-                        } 
+                        repliesCount: { decrement: 1 } // Counts direct replies only
                     }
                 });
             }
 
             return {
                 deletedComment: deleted.id,
-                deletedDescendants: descendants.length,
+                deletedDescendants: descendants.count,
                 message: 'Comment and replies soft deleted successfully'
             };
         });
